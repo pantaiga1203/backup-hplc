@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendario de backups HPLC</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&family=Red+Hat+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE: técnico y claro, como un tablero de control para la reunión.
+   IDEA: una sola pantalla de monitoreo: el mes de respaldos corre solo y todo se ve a la vez.
+   PICTURE: plano con router, switch y NAS a la izquierda; calendario al centro; consola y referencias en pestañas a la derecha.
+   COLOUR and TYPE: azul Oxford, blanco, cable naranja, WiFi violeta, archivos magenta, éxito verde, incidente ámbar; Red Hat Display, Text y Mono.
+   LAYOUT: barra de control arriba y tres columnas que llenan la pantalla sin scroll; en pantallas chicas se apila. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--ink:light-dark(#0b1f4b,#e6ecf8);--soft:light-dark(#4a5670,#a9b6d3);--panel:light-dark(#ffffff,#0f1d42);--line:light-dark(#d6dceb,#24345f);--band:#0b1f4b;--data:#e0115f;--nas:#1e6fd9;--ok:#1f9d63;--bad:#c62828;--warn:#b26a00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 'Red Hat Text',Arial,sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:100vh}
+@media(min-width:1101px) and (min-height:641px){html,body{height:100%;overflow:hidden}.app{height:100vh}}
+.top{background:var(--band);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 14px}
+.top h1{font:700 22px/1.1 'Red Hat Display',Arial,sans-serif;margin:0;margin-right:auto}
+.top h1 small{display:block;font:400 13px 'Red Hat Text',Arial,sans-serif;color:#aebee0;margin-top:3px}
+.grp{display:flex;align-items:center;gap:6px}
+.grp>span{font-size:12px;font-weight:600;color:#aebee0}
+.seg{display:flex;border:1px solid rgba(255,255,255,.3);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:transparent;color:#fff;font:600 14px 'Red Hat Text',Arial,sans-serif;min-height:38px;padding:0 11px;cursor:pointer}
+.seg button+button{border-left:1px solid rgba(255,255,255,.3)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--band)}
+.play{min-height:40px;min-width:130px;border:0;border-radius:10px;background:var(--data);color:#fff;font:700 16px 'Red Hat Display',Arial,sans-serif;cursor:pointer;padding:0 16px}
+.ghost{min-height:38px;border:1px solid rgba(255,255,255,.35);border-radius:9px;background:transparent;color:#fff;font:600 14px 'Red Hat Text',Arial,sans-serif;cursor:pointer;padding:0 12px}
+button:focus-visible{outline:3px solid #8fb8ff;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.main{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(320px,380px);grid-template-rows:minmax(0,1fr);gap:12px;padding:12px;min-height:0}
+.map{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:100%;min-height:0}
+.map svg{display:block;height:100%;width:auto;aspect-ratio:1400/2512;max-width:44vw}
+.mid{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:12px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:0}
+.calcard{display:flex;flex-direction:column;background:#fff;color:#0b1f4b}
+.folder{background:#eef4fc;border:1px solid #bcd3f5;color:#0b1f4b;border-radius:8px;padding:6px 10px;font-size:13.5px;margin-bottom:8px}.folder b{color:#1e6fd9}
+.folder.new{background:#ecf8f2;border-color:#9bd9b9}.folder.new b{color:#1f9d63}
+.calhead{display:flex;justify-content:space-between;align-items:baseline;gap:4px 14px;flex-wrap:wrap;margin-bottom:6px}
+.calhead h2{margin:0;font:700 19px 'Red Hat Display',Arial,sans-serif}
+.calkey{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:#4a5670}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid}
+.cal{flex:1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(5,minmax(0,1fr));gap:5px;min-height:0}
+.dow{font-size:12px;font-weight:600;color:#4a5670;text-align:center}
+.day{position:relative;background:#f4f6fb;border:1px solid #d6dceb;border-radius:8px;padding:5px 7px;overflow:hidden;transition:background .3s,border-color .3s}
+.day b{display:block;font:700 18px/1 'Red Hat Display',Arial,sans-serif}
+.day .t{display:block;font-size:11.5px;color:#4a5670;margin-top:3px;line-height:1.2}
+.day .f{display:block;font-size:11.5px;font-weight:600;color:#e0115f;margin-top:2px;line-height:1.2}
+.day.off .f{color:#9a6a00}
+.day .r{position:absolute;top:5px;right:7px;font:700 18px/1 'Red Hat Display',Arial,sans-serif}
+.day .c{display:block;font-size:11px;font-weight:600;margin-top:1px;line-height:1.2}
+.day.full{background:#fff0f5;border-color:#f3b6cb}
+.day.off,.day.pre{background:#fafbfd;color:#9aa5bd}
+.day.off .t,.day.pre .t{color:#9aa5bd}
+.day.now{outline:3px solid #e0115f;outline-offset:1px;background:#fff}
+.day.done{background:#ecf8f2;border-color:#9bd9b9}.day.done .r,.day.done .c{color:#1f9d63}
+.day.done.warn{background:#fff6e8;border-color:#f0c98a}.day.done.warn .r,.day.done.warn .c{color:#b26a00}
+.night{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,.55fr)) minmax(0,1fr);gap:10px;align-items:center}
+.night h2{margin:0;font:700 18px/1.2 'Red Hat Display',Arial,sans-serif}
+.night small{display:block;color:var(--soft);font-size:13px}
+.clock{font:700 24px/1 'Red Hat Display',Arial,sans-serif;white-space:nowrap;display:block;margin-top:4px}
+.kpi{border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+.kpi b{display:block;font:700 24px/1.1 'Red Hat Display',Arial,sans-serif;color:var(--data)}
+.kpi span{font-size:12px;color:var(--soft)}
+.files{grid-column:1/-1;margin:0;font-size:14px}
+.files b{color:var(--data)}
+.disk div{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:2px 0 6px}
+.meter i{display:block;height:100%;width:0;background:var(--nas);transition:width .3s}
+.side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:0;min-height:0;padding:0;overflow:hidden}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;color:var(--soft);font:600 13.5px 'Red Hat Text',Arial,sans-serif;min-height:42px;cursor:pointer;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--data)}
+.pane{padding:12px 14px;overflow-y:auto;min-height:0}
+.pane[hidden]{display:none}
+.log{font:12.5px/1.45 'Red Hat Mono',Consolas,monospace;background:#0b1328;color:#d7e0f5;border-radius:9px;padding:10px 12px;margin:0;list-style:none;height:100%;overflow-y:auto}
+#p-log{padding:10px;overflow:hidden}
+.log li{padding:2px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.log time{color:#7f93bd;margin-right:8px}
+.log .ok{color:#6fe0a6}.log .bad{color:#ff7a7a}.log .warn{color:#ffc46b}.log .sys{color:#8fb8ff}
+.inc{width:100%;border-collapse:collapse;font-size:13.5px}.inc th{text-align:left;font-size:12px;color:var(--soft);font-weight:600;border-bottom:1px solid var(--line);padding:4px 6px}.inc td{border-bottom:1px solid var(--line);padding:6px;vertical-align:top}.inc td:first-child{white-space:nowrap}.inc .st{font-weight:600}.inc .st.bad{color:var(--bad)}.inc .st.ok{color:var(--ok)}.inc .st.warn{color:var(--warn)}
+.pcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pc{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px;background:transparent;color:var(--ink);text-align:left;cursor:pointer;min-height:44px}
+.pc b{display:block;font-size:13.5px}
+.pc.act{border-color:var(--data);box-shadow:0 0 0 2px color-mix(in srgb,var(--data) 30%,transparent)}
+.pc.ok{border-color:var(--ok)}.pc.ok span{color:var(--ok)}
+.pc.bad,.pc.off{border-color:var(--bad)}.pc.bad span,.pc.off span{color:var(--bad)}
+.pc.pend span,.pc.warn span{color:var(--warn)}.pc.warn{border-color:var(--warn)}
+h3{font:700 16px/1.2 'Red Hat Display',Arial,sans-serif;margin:14px 0 6px}
+h3:first-child{margin-top:0}
+.pane p{margin:0 0 8px}
+.case{border-left:4px solid var(--line);padding:2px 0 2px 10px;margin:0 0 8px;font-size:14px}
+.case.on{border-color:var(--data)}
+.case b{display:block}
+.note{font-size:12.5px;color:var(--soft);margin:8px 0 0}
+.topo{display:block;width:100%;max-width:320px;height:auto;margin:4px 0 8px}
+@media(max-width:1100px),(max-height:640px){.main{grid-template-columns:1fr}.map svg{width:100%;height:auto;max-width:none}.map{height:auto}.cal{min-height:420px}.side{min-height:520px}.night{grid-template-columns:1fr 1fr}}
+@media(max-width:1600px){.top h1 small{display:none}}
+@media(max-height:900px){.day .t{display:none}.day b{font-size:16px}.calkey{font-size:11.5px}}
+@media(prefers-reduced-motion:reduce){.meter i,.day{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="top">
+<h1>Calendario de backups · PCs HPLC<small>Martes: copia completa (revisa todo). Lun, mié, jue y vie: incremental (solo lo nuevo). Sáb y dom: sin ventana; se copia el lunes.</small></h1>
+<button class="play" id="play">▶ Iniciar</button>
+<div class="grp"><span>Velocidad</span><div class="seg"><button id="v1" aria-pressed="true">Normal</button><button id="v3" aria-pressed="false">Rápida</button></div></div>
+<div class="grp"><span>Conexión</span><div class="seg"><button id="cCab" aria-pressed="true">Cable</button><button id="cWifi" aria-pressed="false">WiFi</button><button id="cMix" aria-pressed="false">Mixto</button></div></div>
+<div class="grp"><span>Incidentes</span><div class="seg"><button id="sOk" aria-pressed="true">Ninguno</button><button id="sBad" aria-pressed="false">Mostrar</button></div></div>
+<button class="ghost" id="reset">Reiniciar</button>
+</div>
+<div class="main">
+<div class="map">
+<svg id="map" viewBox="0 0 1400 2512" role="img" aria-label="Planos unidos del laboratorio con las PCs HPLC; el router existente y el switch nuevo en Instrumental 1, y el NAS en el ambiente de TI; los archivos viajan por cable o WiFi hasta el NAS">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0b1f4b"/></marker>
+<symbol id="doc" viewBox="0 0 24 30"><path d="M2 2h13l7 7v19H2z" fill="#e0115f" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M15 2v7h7" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 15h12M6 19h12M6 23h8" stroke="#fff" stroke-width="2"/></symbol>
+</defs>
+<image href="plan1.png" x="0" y="0" width="835" height="756"/>
+<image href="plan2.png" x="0" y="776" width="823" height="830"/>
+<image href="plan3.png" x="0" y="1626" width="1027" height="886"/>
+<rect x="1050" y="250" width="330" height="420" rx="18" fill="#eef4fc" stroke="#1e6fd9" stroke-width="2" stroke-dasharray="10 8"/>
+<text x="1215" y="290" text-anchor="middle" font-family="Red Hat Display,Arial" font-weight="700" font-size="21" fill="#0b1f4b">AMBIENTE DE TI</text>
+<text x="1215" y="314" text-anchor="middle" font-family="Red Hat Text,Arial" font-size="15" fill="#4a5670">ubicación del NAS a definir por TI</text>
+<g id="cables" fill="none" stroke="#d9822b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></g>
+<g id="air" fill="none" stroke="#7b3fe4" stroke-width="3" stroke-dasharray="10 8"></g>
+<g id="rings"></g>
+<g id="wifi" fill="none" stroke="#7b3fe4" stroke-width="4" stroke-linecap="round" opacity="0"><path d="M627 92a26 26 0 0 1 36 0"/><path d="M615 80a44 44 0 0 1 60 0"/></g>
+<circle cx="645" cy="128" r="30" fill="none" stroke="#7b3fe4" stroke-width="4"/>
+<g id="sw"><rect x="668" y="108" width="92" height="28" rx="6" fill="#fff4e5" stroke="#d9822b" stroke-width="4"/><g id="ports" fill="#0b1f4b"></g></g>
+<g fill="none" stroke="#0b1f4b" stroke-width="2.5"><path d="M884 36H700L668 102" marker-end="url(#ar)"/><path d="M884 80H800L764 108" marker-end="url(#ar)"/></g>
+<g font-family="Red Hat Display,Arial" font-weight="700" font-size="20" stroke="#fff" stroke-width="5" paint-order="stroke">
+<text x="892" y="42" fill="#7b3fe4">Router existente (TRANSF.)</text>
+<text x="892" y="86" fill="#c0621a">Switch nuevo, junto al router</text>
+</g>
+<g id="nas">
+<rect x="1145" y="360" width="140" height="190" rx="16" fill="#1f2a3d"/>
+<rect x="1161" y="378" width="50" height="128" rx="5" fill="#3a4860"/><rect x="1219" y="378" width="50" height="128" rx="5" fill="#3a4860"/>
+<rect id="fill1" x="1161" y="506" width="50" height="0" fill="#1e6fd9"/><rect id="fill2" x="1219" y="506" width="50" height="0" fill="#1e6fd9"/>
+<circle id="led" cx="1167" cy="530" r="7" fill="#2e9e6b"/><circle cx="1189" cy="530" r="7" fill="#2e9e6b"/>
+</g>
+<text x="1215" y="590" text-anchor="middle" font-family="Red Hat Display,Arial" font-weight="700" font-size="22" fill="#1e6fd9">NAS DS225+</text>
+<text x="1215" y="618" text-anchor="middle" font-family="Red Hat Text,Arial" font-weight="600" font-size="17" fill="#1e6fd9">2 × 4 TB en espejo</text>
+<g font-family="Red Hat Text,Arial" font-weight="600" font-size="15" fill="#c0621a" stroke="#fff" stroke-width="4" paint-order="stroke">
+<text x="796" y="1060">Disolutores</text>
+<text x="462" y="1580">Instrumental 2, CG y AA</text>
+</g>
+<g id="fails"></g>
+<g id="pk"></g>
+</svg>
+</div>
+<div class="mid">
+<div class="card calcard">
+<div class="folder" id="folder"></div>
+<div class="calhead"><h2 id="mName">Diciembre 2026</h2><div class="calkey"><span style="color:#1f9d63">✓ 17/17</span><span style="color:#b26a00">⚠ con incidentes</span><span>Rosa: completa (mar 7 p. m.) · Gris: incremental (8 p. m.) · 3 archivos nuevos por día, de ejemplo</span></div></div>
+<div class="cal" id="cal"></div>
+</div>
+<div class="card night">
+<div><h2 id="nTitle">Próxima noche</h2><small id="nSub"></small><span class="clock" id="clk">—</span></div>
+<div class="kpi"><b id="done">0/17</b><span>PCs respaldadas</span></div>
+<div class="kpi"><b id="pend">0</b><span>Con algo pendiente</span></div>
+<div><div class="disk"><div><span>Disco 1</span><span id="p1">0 archivos</span></div><div class="meter"><i id="b1"></i></div></div><div class="disk"><div><span>Disco 2 (espejo)</span><span id="p2">0 archivos</span></div><div class="meter"><i id="b2"></i></div></div></div>
+<p class="files" id="nFiles"></p>
+</div>
+</div>
+<div class="card side">
+<div class="tabs" role="tablist">
+<button role="tab" aria-selected="true" aria-controls="p-log" id="t-log">Sistema</button>
+<button role="tab" aria-selected="false" aria-controls="p-inc" id="t-inc">Incidentes</button>
+<button role="tab" aria-selected="false" aria-controls="p-pcs" id="t-pcs">Equipos</button>
+<button role="tab" aria-selected="false" aria-controls="p-how" id="t-how">Cómo funciona</button>
+</div>
+<div class="pane" id="p-log" role="tabpanel"><ol class="log" id="log" aria-live="polite"></ol></div>
+<div class="pane" id="p-inc" role="tabpanel" hidden><div id="inc"></div></div>
+<div class="pane" id="p-pcs" role="tabpanel" hidden><div class="pcs" id="pcs"></div><p class="note">Toca una PC para elegir qué le pasa la próxima noche: normal, apagada, backup interrumpido, backup con errores o UrBackup detenido. Rutas de cable referenciales.</p></div>
+<div class="pane" id="p-how" role="tabpanel" hidden>
+<h3>¿La incremental depende de la completa?</h3>
+<p>No. Cada noche compara la lista de archivos de la PC con su <b>última copia</b>, sea completa o incremental, y envía solo lo nuevo o modificado. Lo que no cambió se enlaza a la copia anterior sin ocupar espacio dos veces, así que <b>cada día queda como una copia completa</b> y se restaura sola. La completa del martes revisa todos los archivos, pero también envía solo lo que cambió.</p>
+<h3>Topología recomendada: estrella</h3>
+<svg class="topo" viewBox="0 0 320 150" role="img" aria-label="Topología en estrella: cada PC con su propio cable al switch, el router conectado al switch y el switch conectado al NAS">
+<g stroke="#d9822b" stroke-width="3"><path d="M40 28L150 75M40 75H150M40 122L150 75"/></g>
+<path d="M195 75H262" stroke="#d9822b" stroke-width="5"/><path d="M172 26V62" stroke="#7b3fe4" stroke-width="3"/>
+<g fill="#fff" stroke="#0b1f4b" stroke-width="2.5"><rect x="14" y="16" width="34" height="24" rx="3"/><rect x="14" y="63" width="34" height="24" rx="3"/><rect x="14" y="110" width="34" height="24" rx="3"/></g>
+<rect x="150" y="62" width="46" height="26" rx="5" fill="#fff4e5" stroke="#d9822b" stroke-width="3"/>
+<circle cx="172" cy="16" r="10" fill="#fff" stroke="#7b3fe4" stroke-width="3"/>
+<rect x="262" y="48" width="40" height="56" rx="7" fill="#1f2a3d"/>
+<g font-family="Red Hat Text,Arial" font-size="12" font-weight="600" fill="#0b1f4b"><text x="62" y="146">PCs HPLC</text><text x="173" y="108" text-anchor="middle">Switch</text><text x="190" y="20">Router</text><text x="282" y="122" text-anchor="middle">NAS</text></g>
+</svg>
+<p>Cada PC con su propio cable hasta el switch; el switch al NAS con un solo enlace. Si un cable falla, solo afecta a esa PC. El router existente se conecta al switch solo para las PCs que vayan por WiFi.</p>
+<h3>Casos de conexión</h3>
+<p class="case" id="k-cab"><b>Cable ethernet</b>PC → cable → switch → NAS. Estable; la opción recomendada.</p>
+<p class="case" id="k-wifi"><b>WiFi</b>PC → WiFi → router (TRANSF.) → switch → NAS. Depende de la señal: puede tardar más o interrumpirse.</p>
+<p class="case" id="k-mix"><b>Mixto</b>Instrumental 1 por cable; Disolutores, Instrumental 2, CG y AA por WiFi.</p>
+</div>
+</div>
+</div>
+</div>
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const J=[712,148];
+const TOP=[[565,148],J];
+const L=y=>[[120,y],[140,y],[140,148],...TOP];
+const BOT=[[402,640],[140,640],[140,148],...TOP];
+const P3=pts=>[...pts,[450,640],...BOT];
+const PCS=[
+['078','Instrumental 1',[[266,95],[282,95],[282,148],...TOP],[232,90]],
+['079','Instrumental 1',[[436,95],[452,95],[452,148],...TOP],[402,90]],
+['112','Instrumental 1',L(233),[88,215]],
+['096','Instrumental 1',L(363),[88,345]],
+['106','Instrumental 1',L(493),[88,475]],
+['107','Instrumental 1',L(603),[88,585]],
+['055','Instrumental 1',[[222,665],[222,640],[140,640],[140,148],...TOP],[222,685]],
+['056','Instrumental 1',[[402,665],...BOT],[402,685]],
+['089','Instrumental 1',[[530,303],[565,303],[565,148],J],[500,285]],
+['093','Instrumental 1',[[530,448],[565,448],[565,148],J],[500,430]],
+['142','Instrumental 1',[[730,218],[712,218],J],[760,200]],
+['143','Instrumental 1',[[730,396],[712,396],J],[762,378]],
+['127','Disolutores',[[785,1109],[785,560],[712,560],J],[785,1124]],
+['120','Instrumental 2',P3([[334,2006],[450,2006]]),[302,2006]],
+['098','Cromatografía de gases',P3([[75,2098],[75,2086],[450,2086]]),[75,2116]],
+['166','Cromatografía de gases',P3([[354,2238],[450,2238]]),[322,2238]],
+['156','Absorción atómica',P3([[220,2466],[450,2466]]),[190,2466]]
+];
+const SWIN=[[712,136],[712,122]];
+const TRUNK=[[712,122],[760,122],[1335,122],[1335,455],[1285,455]];
+const RT=[645,128];
+const RTSW=[[668,122],[712,122]];
+const WD=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+const MONTHS=[{y:2026,name:'Diciembre 2026',mes:'diciembre',ab:'dic',len:31,first:1},{y:2027,name:'Enero 2027',mes:'enero',ab:'ene',len:31,first:4}];
+const START=8,PER=3;
+// Archivos: número global interno; se muestran por carpeta de año (2026: n / 2027: n)
+let G=0,lastCopy=0;const DAYS=[];
+MONTHS.forEach((M,mi)=>{for(let n=1;n<=M.len;n++){const w=(M.first+n-1)%7;const t=(mi===0&&n<START)?'pre':(w>=5?'none':(w===1?'full':'inc'));let a=0,b=0,ca=0;
+if(t!=='pre'){a=G+1;G+=PER;b=G}if(t==='full'||t==='inc'){ca=lastCopy+1;lastCopy=b}
+DAYS.push({mi,n,w,y:M.y,d:`${WD.at(w)} ${n} de ${M.mes}`,ab:`${n} ${M.ab}`,t,h:t==='full'?19*60:20*60,a,b,ca})}});
+const GMAX=G,FIRST=START-1,Y26=DAYS.filter(d=>d.y===2026).at(-1).b;
+const yr=g=>g<=Y26?[2026,g]:[2027,g-Y26];
+function fr(a,b){if(a>b)return'nada nuevo';const A=yr(a),B=yr(b);if(A[0]===B[0])return `${A[0]}: ${A[1]===B[1]?A[1]:A[1]+'–'+B[1]}`;return `2026: ${A[1]===Y26?Y26:A[1]+'–'+Y26} · 2027: ${B[1]===1?1:'1–'+B[1]}`}
+function frs(a,b){if(a>b)return'—';const A=yr(a),B=yr(b);if(A[0]===B[0])return `${A[1]===B[1]?A[1]:A[1]+'–'+B[1]}`;return `${A[1]}–${Y26}·27:1–${B[1]}`}
+const lab=g=>{const[y,n]=yr(g);return y===2027?`27/${n}`:`${n}`};
+const KINDS=['ok','off','cut','err','svc'];
+const KLBL={ok:'Normal',off:'Apagada',cut:'Backup interrumpido',err:'Backup con errores',svc:'UrBackup detenido'};
+const PRESET={7:{'106':'off','156':'cut'},8:{'106':'off'},9:{'089':'err'},15:{'127':'svc'},16:{'127':'svc'}};
+const $=id=>document.getElementById(id);
+const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const pts=a=>a.map(q=>q.join(',')).join(' ');
+const cab=$('cables'),air=$('air'),rings=$('rings'),pk=$('pk'),fl=$('fails');
+const line={};
+for(const p of PCS){line[p[0]]=el('polyline',{points:pts([...p[2],SWIN[0]])});cab.appendChild(line[p[0]])}
+const rtl=el('polyline',{points:pts([[675,122],[668,122]]),stroke:'#7b3fe4'});cab.appendChild(rtl);
+cab.appendChild(el('polyline',{points:pts(TRUNK.slice(1))}));
+for(let k=0;k<5;k++)$('ports').appendChild(el('rect',{x:678+k*15,y:116,width:10,height:12,rx:1.5}));
+const ring={};
+for(const p of PCS){const r=el('circle',{cx:p[3][0],cy:p[3][1],r:46,fill:'none',stroke:'#e0115f','stroke-width':5,opacity:0});rings.appendChild(r);ring[p[0]]=r}
+$('pcs').innerHTML=PCS.map(p=>`<button class="pc" id="pc${p[0]}"><b>HPLC-${p[0]}</b><span>${p[1]}</span></button>`).join('');
+const fmt=m=>{m=((m%1440)+1440)%1440;const h=Math.floor(m/60),mm=m%60;return `${((h+11)%12)+1}:${String(mm).padStart(2,'0')} ${h>=12?'p. m.':'a. m.'}`};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// estado: 'idle' (sin iniciar), 'play', 'pause', 'end'
+let mode='idle',conn='cab',bad=false,speed=1,cur=FIRST,running=false,queue=[],active=0,doneN=0,errN=0,raf=0,packets=[],last=0,mins=0,timer=0,between=false,gen=0;
+let incid={},pending=new Map(),pendFull=new Set(),skipped={},lastB={},ev=[],result=[],failedToday=[],st={},plan={},pcConn={};
+const isWifi=c=>c==='wifi';
+const connFor=p=>conn==='wifi'||(conn==='mix'&&p[1]!=='Instrumental 1')?'wifi':'cab';
+const build=r=>{const seg=[];let tot=0;for(let i=1;i<r.length;i++){const d=Math.hypot(r[i][0]-r[i-1][0],r[i][1]-r[i-1][1]);seg.push(d);tot+=d}return{r,seg,tot}};
+const route=(p,c)=>c==='wifi'?build([p[3],RT,...RTSW,...TRUNK.slice(1)]):build([...p[2],...SWIN,...TRUNK.slice(1)]);
+const at=(R,s)=>{let i=0;while(i<R.seg.length-1&&s>R.seg[i]){s-=R.seg[i];i++}const a=R.r[i],b=R.r[i+1],t=Math.min(1,s/R.seg[i]);return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]};
+const later=(fn,ms)=>{const g=gen;let left=ms,startT=performance.now();const o={};const run=()=>{if(g!==gen)return;if(mode==='pause'){o.t=setTimeout(run,120);return}fn()};o.t=setTimeout(run,ms);return o};
+function log(msg,cls){const li=document.createElement('li');const t=document.createElement('time');const d=DAYS[cur];t.textContent=(d.t==='full'||d.t==='inc')?`${d.ab} ${fmt(Math.round(d.h+mins))}`:d.ab;const s=document.createElement('span');if(cls)s.className=cls;s.textContent=msg;li.append(t,s);$('log').appendChild(li);$('log').scrollTop=$('log').scrollHeight}
+function drawCal(){const mi=DAYS[cur].mi,M=MONTHS.at(mi);$('mName').textContent=M.name;
+$('folder').innerHTML=M.y===2026?'Carpeta respaldada: <b>2026</b>, creada en cada consola HPLC por Gabblan':'Carpeta respaldada: <b>2027</b>, creada en cada consola por Gabblan · la carpeta <b>2026</b> queda cerrada y respaldada';
+$('folder').classList.toggle('new',M.y===2027);
+const cells=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>`<div class="dow">${x}</div>`);for(let k=0;k<M.first;k++)cells.push('<div></div>');
+DAYS.forEach((d,i)=>{if(d.mi!==mi)return;const r=result[i];const run=r&&(d.t==='full'||d.t==='inc');
+const cls=['day',d.t==='full'?'full':'',d.t==='none'?'off':'',d.t==='pre'?'pre':'',run?'done':'',run&&r.warn?'warn':'',i===cur&&d.t!=='pre'&&mode!=='idle'?'now':''].join(' ');
+const sub=d.t==='pre'?'Antes del inicio':d.t==='none'?'Sin ventana':`${d.t==='full'?'Completa · 7 p. m.':'Incremental · 8 p. m.'}`;
+const files=d.t==='full'?`Revisa todo · ${frs(d.ca,d.b)}`:d.t==='inc'?`Nuevos ${frs(d.ca,d.b)}${d.ca<d.a?' (+ sáb/dom)':''}`:d.t==='none'?`${frs(d.a,d.b)} → lunes`:'';
+cells.push(`<div class="${cls}" title="${d.d}: ${sub}. ${files}${r?'. '+r.txt:''}"><b>${d.n}</b><span class="t">${sub}</span>${files?`<span class="f">${files}</span>`:''}${run?`<span class="r">${r.warn?'⚠':'✓'}</span><span class="c">${r.short}</span>`:''}</div>`)});
+$('cal').innerHTML=cells.join('')}
+function press(ids,on){for(const i of ids)$(i).setAttribute('aria-pressed',i===on)}
+function setConn(c,user){conn=c;press(['cCab','cWifi','cMix'],{cab:'cCab',wifi:'cWifi',mix:'cMix'}[c]);
+for(const p of PCS)line[p[0]].setAttribute('opacity',connFor(p)==='wifi'?.12:1);
+const w=conn!=='cab';$('wifi').setAttribute('opacity',w?1:0);rtl.setAttribute('opacity',w?1:0);
+for(const k of['cab','wifi','mix'])$('k-'+k).classList.toggle('on',k===c);
+if(user&&mode!=='idle')log(`Cambio de conexión a ${({cab:'cable',wifi:'WiFi',mix:'mixto'})[c]}. Las copias en curso terminan como empezaron; las siguientes ya usan la nueva conexión.`,'sys')}
+const nextIdx=()=>running?cur+1:cur;
+function setBad(b,user){bad=b;press(['sOk','sBad'],b?'sBad':'sOk');for(let i=nextIdx();i<DAYS.length;i++){if(result[i])continue;ev[i]=b&&PRESET[i]?{...PRESET[i]}:{}}paintPcs();
+if(user&&mode!=='idle')log(b?'Incidentes de ejemplo activados desde la próxima noche.':'Incidentes de ejemplo desactivados desde la próxima noche.','sys')}
+$('cCab').onclick=()=>setConn('cab',true);$('cWifi').onclick=()=>setConn('wifi',true);$('cMix').onclick=()=>setConn('mix',true);
+$('sOk').onclick=()=>setBad(false,true);$('sBad').onclick=()=>setBad(true,true);
+$('v1').onclick=()=>{speed=1;press(['v1','v3'],'v1')};$('v3').onclick=()=>{speed=3;press(['v1','v3'],'v3')};
+function mark(id,s,txt){st[id]=s;const b=$('pc'+id);for(const c of['act','ok','bad','off','pend','warn'])b.classList.toggle(c,s===c);
+ring[id].setAttribute('opacity',s==='idle'||s==='pend'?0:1);ring[id].setAttribute('stroke',{ok:'#1f9d63',bad:'#c62828',off:'#c62828',warn:'#b26a00'}[s]||'#e0115f');
+b.querySelector('span').textContent=txt||PCS.find(p=>p[0]===id)[1]}
+function xMark(p,col){const[x,y]=p[3];const g=el('g',{stroke:col||'#c62828','stroke-width':8,'stroke-linecap':'round'});g.appendChild(el('path',{d:`M${x-22} ${y-22}L${x+22} ${y+22}M${x+22} ${y-22}L${x-22} ${y+22}`}));fl.appendChild(g)}
+function paintPcs(){if(running)return;fl.innerHTML='';const E=ev[cur]||{};for(const p of PCS){const id=p[0],k=E[id];
+if(k&&k!=='ok')mark(id,k==='off'?'off':'pend',`Próxima noche: ${KLBL[k]}`);else if(pending.has(id))mark(id,'pend','Pendiente');else mark(id,'idle')}}
+function drawInc(){const ids=Object.keys(incid);if(!ids.length){$('inc').innerHTML='<p class="note" style="margin:0">Sin incidentes registrados.</p>';return}
+$('inc').innerHTML='<table class="inc"><thead><tr><th>Equipo</th><th>Qué pasó</th><th>Estado</th></tr></thead><tbody>'+ids.map(id=>{const I=incid[id];const f=I.ev.map(x=>`<b>${x.n}:</b> ${x.why}`).join('<br>');
+const s=I.streak>=2?`<span class="st bad">${I.streak} noches seguidas sin respaldo</span>`:I.streak===1?'<span class="st warn">Pendiente para la próxima noche</span>':I.retry?'<span class="st warn">Archivos por reintentar</span>':`<span class="st ok">Resuelto el ${I.rec}</span>`;
+return `<tr><td><b>HPLC-${id}</b></td><td>${f}</td><td>${s}</td></tr>`}).join('')+'</tbody></table>'}
+function addInc(id,why){const I=incid[id]=incid[id]||{ev:[],streak:0,rec:null,retry:false};I.ev.push({n:DAYS[cur].ab,why});return I}
+function stored(){let s=0;for(const p of PCS)s+=(lastB[p[0]]||0)-((skipped[p[0]]||[]).length);return s}
+function ui(){const d=DAYS[cur];
+$('nTitle').textContent=d.d.charAt(0).toUpperCase()+d.d.slice(1)+(d.y===2027?' de 2027':'');
+$('nSub').textContent=d.t==='full'?'Copia completa · desde las 7:00 p. m.':d.t==='inc'?'Copia incremental · desde las 8:00 p. m.':d.t==='none'?'Fin de semana: no hay ventana de respaldo':'';
+$('clk').textContent=(d.t==='full'||d.t==='inc')?fmt(Math.round(d.h+mins)):'—';
+$('nFiles').innerHTML=d.t==='full'?`Revisa todos los archivos de cada PC y envía <b>solo lo que cambió</b>: <b>${fr(d.ca,d.b)}</b>.`:d.t==='inc'?`Archivos nuevos desde la última copia: <b>${fr(d.ca,d.b)}</b>${d.ca<d.a?' (incluye sábado y domingo)':''}. Se envían <b>solo esos</b>, más lo pendiente.`:d.t==='none'?`Las PCs generan <b>${fr(d.a,d.b)}</b>. Quedan en cada PC y se copian el lunes.`:'';
+$('done').textContent=`${doneN}/17`;$('pend').textContent=pending.size+Object.values(skipped).filter(x=>x.length).length;
+const s=stored(),pct=Math.round(100*s/(17*GMAX));for(const n of[1,2]){$('b'+n).style.width=pct+'%';$('p'+n).textContent=`${s} archivos`;const h=Math.round(128*pct/100);$('fill'+n).setAttribute('y',506-h);$('fill'+n).setAttribute('height',h)}}
+function filesFor(id){const d=DAYS[cur];const lb=lastB[id]||0,sk=skipped[id]||[];return{full:d.t==='full'||pendFull.has(id),a:lb+1,b:d.b,retry:sk.slice()}}
+function labels(f){const out=f.retry.map(lab);const a=f.a,b=f.b,c=b-a+1;if(c>0){if(c+out.length<=7)for(let x=a;x<=b;x++)out.push(lab(x));else{const k=Math.ceil(c/(7-Math.min(out.length,3)));for(let x=a;x<=b;x+=k){const e=Math.min(b,x+k-1);out.push(yr(x)[0]===yr(e)[0]?(x===e?lab(x):`${lab(x)}–${yr(e)[1]}`):`${lab(x)}…`)}}}return out}
+function fail(p,why){active--;const id=p[0];failedToday.push(p);pending.set(id,why);if(plan[id].full)pendFull.add(id);
+const I=addInc(id,why);I.streak++;I.rec=null;drawInc();mark(id,'bad','No respaldada ✗');xMark(p);
+log(`HPLC-${id}: ${why}. No se guardó nada de esta copia; el último respaldo correcto sigue en el NAS.`,'bad');
+if(I.streak>=2)log(`ALERTA: HPLC-${id} lleva ${I.streak} noches seguidas sin respaldo. TI debe revisar el equipo.`,'bad');next()}
+function finish(p,errs){active--;doneN++;const id=p[0],f=plan[id],was=pending.has(id)||f.retry.length;lastB[id]=Math.max(lastB[id]||0,f.b);pending.delete(id);pendFull.delete(id);
+const I=incid[id];
+if(errs&&errs.length){errN++;skipped[id]=errs;mark(id,'warn','Con errores ⚠');xMark(p,'#b26a00');const J2=addInc(id,`backup con errores: terminó, pero ${errs.length} archivos en uso no se copiaron (${errs.map(lab).join(', ')})`);J2.streak=0;J2.retry=true;drawInc();
+log(`HPLC-${id}: backup terminado CON ERRORES. Se guardó ${fr(f.a,f.b)} excepto ${errs.map(lab).join(', ')} (archivos en uso). Se reintentan la próxima noche.`,'warn')}
+else{skipped[id]=[];if(I&&(I.streak||I.retry)){I.streak=0;I.retry=false;I.rec=DAYS[cur].ab;drawInc()}mark(id,'ok','Respaldada ✓');
+log(`HPLC-${id}: ${f.full?'copia completa terminada (todo verificado)':'copia incremental terminada'}${f.retry.length?`, reintentó ${f.retry.map(lab).join(', ')}`:''}, envió ${fr(f.a,f.b)}${was?' (incluye lo pendiente)':''}. Guardada en los dos discos.`,'ok')}
+$('led').setAttribute('fill','#e0115f');setTimeout(()=>$('led').setAttribute('fill','#2e9e6b'),250);next()}
+function start(p){active++;const id=p[0];mark(id,'act');const f=plan[id]=filesFor(id);const k=(ev[cur]||{})[id];const c=connFor(p);
+if(k==='off'){log(`HPLC-${id}: no responde en la red (PC apagada).`,'bad');later(()=>{if(st[id]==='act')fail(p,'PC apagada')},800/speed);return}
+if(k==='svc'){log(`HPLC-${id}: la PC está encendida, pero el servicio de UrBackup no responde.`,'bad');later(()=>{if(st[id]==='act')fail(p,'UrBackup detenido en la PC')},800/speed);return}
+if(incid[id]&&incid[id].ev.at(-1).why==='UrBackup detenido en la PC'&&incid[id].streak)log(`HPLC-${id}: TI reinició el servicio de UrBackup; el cliente vuelve a responder.`,'sys');
+const lb=labels(f);
+if(!lb.length){later(()=>finish(p,null),300/speed);return}
+log(`HPLC-${id}: conectado ${c==='wifi'?'por WiFi':'por cable'}. Instantánea VSS. ${f.full?'Copia completa: revisa todo y envía lo que cambió':'Incremental: compara con su última copia y envía lo nuevo'}: ${fr(f.a,f.b)}${f.retry.length?`, y reintenta ${f.retry.map(lab).join(', ')}`:''}${pending.has(id)?' (estaba pendiente)':''}.`);
+const R=route(p,c);let a=null;if(c==='wifi'){a=el('line',{x1:p[3][0],y1:p[3][1],x2:RT[0],y2:RT[1]});air.appendChild(a)}let left=lb.length,stopped=false;const cut=k==='cut'?R.tot*.45:0;
+const errs=k==='err'?[f.b-1,f.b]:null;
+lb.forEach((txt,i)=>{const g=el('g',{opacity:0});g.appendChild(el('use',{href:'#doc',x:-22,y:-27,width:44,height:54}));const tx=el('text',{y:50,'text-anchor':'middle','font-family':'Red Hat Text,Arial','font-weight':700,'font-size':26,fill:'#e0115f',stroke:'#fff','stroke-width':6,'paint-order':'stroke'});tx.textContent=txt;g.appendChild(tx);pk.appendChild(g);
+packets.push({g,R,s:-i*95,w:c==='wifi',cut,id,end(ok){if(stopped)return;if(!ok){stopped=true;if(a)a.remove();for(const q of packets)if(q.id===id){q.g.remove();q.gone=true}fail(p,'backup interrumpido: se perdió la conexión a mitad de la copia');return}if(--left===0){if(a)a.remove();finish(p,errs)}}})})}
+function next(){while(active<4&&queue.length)start(queue.shift());if(running&&!active&&!queue.length)endNight();else ui()}
+function endNight(){running=false;const f=failedToday.length;
+log(`Fin de la ventana: ${doneN}/17 PCs respaldadas${errN?`, ${errN} con errores`:''}${f?`, ${f} sin respaldo`:''}.`,'sys');
+if(f||errN)log('Correo de alerta a TI con el detalle. Lo pendiente se reintenta en la próxima noche hábil.','warn');
+const parts=[];if(f)parts.push(`${f} sin respaldo`);if(errN)parts.push(`${errN} con errores`);
+result[cur]={txt:`${doneN}/17 respaldadas${parts.length?', '+parts.join(', '):''}`,short:`${doneN}/17${f?` · ${f} ✗`:''}`,warn:!!(f||errN)};
+drawCal();ui();between=true;later(step,reduce?200:1300/speed)}
+function tick(t){const dt=last?Math.min(50,t-last):16;last=t;
+if(mode==='play'){const v=(reduce?2500:560)*speed;if(running)mins+=dt/1000*(DAYS[cur].t==='full'?6:3)*speed;
+for(const k of packets){if(k.gone)continue;k.s+=(k.w?v*.55:v)*dt/1000;if(k.s<0)continue;
+if(k.cut&&k.s>=k.cut){k.gone=true;k.g.remove();k.end(false);continue}
+if(k.s>=k.R.tot){k.g.remove();k.gone=true;k.end(true);continue}const[x,y]=at(k.R,k.s);k.g.setAttribute('transform',`translate(${x} ${y})`);k.g.setAttribute('opacity',1)}
+packets=packets.filter(k=>!k.gone);if(running)ui()}
+raf=(packets.length||running)&&mode!=='idle'?requestAnimationFrame(tick):0;if(!raf)last=0}
+function kick(){if(!raf){last=0;raf=requestAnimationFrame(tick)}}
+function runNight(){const d=DAYS[cur];failedToday=[];doneN=0;errN=0;mins=0;air.innerHTML='';pk.innerHTML='';paintPcs();drawCal();ui();between=false;
+if(d.mi===1&&d.n===1)log('AÑO NUEVO: Gabblan crea la carpeta 2027 en cada consola HPLC. Desde hoy los resultados nuevos van a 2027 y se respaldan; la carpeta 2026 queda cerrada y ya respaldada.','sys');
+if(d.n===1&&d.mi>0)log(`Cambio de mes: ${MONTHS.at(d.mi).name}.`,'sys');
+if(d.t==='none'){log(`${d.d}: fin de semana, no hay ventana de respaldo. Las PCs generan ${fr(d.a,d.b)}; quedan en cada PC y se copian el lunes.${pending.size?' Los pendientes también esperan al lunes.':''}`,'sys');result[cur]={txt:'Sin ventana',short:'',warn:false};drawCal();between=true;later(step,reduce?150:700/speed);return}
+running=true;log(`${d.d}: inicia la ventana ${d.t==='full'?'COMPLETA':'incremental'} (${fmt(d.h)}).`,'sys');
+const pend=PCS.filter(p=>pending.has(p[0])||(skipped[p[0]]||[]).length);if(pend.length)log(`Pendientes de noches anteriores: ${pend.map(p=>'HPLC-'+p[0]).join(', ')}. Van primero.`,'warn');
+queue=[...pend,...PCS.filter(p=>!pend.includes(p))];next();kick()}
+function step(){between=false;if(cur>=DAYS.length-1){mode='end';setPlay();log('Fin de la simulación (diciembre 2026 y enero 2027). Resumen en el calendario y en Incidentes.','sys');return}
+cur++;paintPcs();drawCal();ui();runNight()}
+function setPlay(){const b=$('play');b.textContent={idle:'▶ Iniciar',play:'❚❚ Pausar',pause:'▶ Continuar',end:'✓ Terminado'}[mode];b.disabled=mode==='end';b.setAttribute('aria-pressed',mode==='play')}
+$('play').onclick=()=>{if(mode==='idle'){mode='play';setPlay();runNight();return}
+if(mode==='play'){mode='pause';setPlay();log('Pausa: la simulación se detiene donde está.','sys');return}
+if(mode==='pause'){mode='play';setPlay();log('Continúa la simulación.','sys');kick()}};
+for(const p of PCS)$('pc'+p[0]).onclick=()=>{const i=nextIdx();if(i>=DAYS.length)return;const E=ev[i]=ev[i]||{};const k=E[p[0]]||'ok';E[p[0]]=KINDS.at((KINDS.indexOf(k)+1)%KINDS.length);
+if(running)log(`HPLC-${p[0]}: para la próxima noche queda como "${KLBL[E[p[0]]]}".`,'sys');else paintPcs()};
+function doReset(){gen++;clearTimeout(timer);cancelAnimationFrame(raf);raf=0;last=0;packets=[];queue=[];active=0;running=false;between=false;mode='idle';cur=FIRST;pending=new Map();pendFull.clear();skipped={};lastB={};incid={};result=DAYS.map(()=>null);ev=DAYS.map(()=>({}));$('log').innerHTML='';doneN=0;errN=0;mins=0;pk.innerHTML='';air.innerHTML='';fl.innerHTML='';drawInc();setBad(bad);drawCal();ui();setPlay();log('Servidor de respaldo listo. 17 clientes registrados. Pulsa Iniciar.','sys')}
+$('reset').onclick=doReset;
+const TABS=['log','inc','pcs','how'];
+for(const k of TABS)$('t-'+k).onclick=()=>{for(const j of TABS){$('t-'+j).setAttribute('aria-selected',j===k);$('p-'+j).hidden=j!==k}};
+setConn('cab');doReset();
+}
+</script>
+
+</body>
+</html>
